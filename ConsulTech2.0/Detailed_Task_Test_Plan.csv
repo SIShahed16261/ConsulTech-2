@@ -1,0 +1,48 @@
+Task / Feature,Test Case ID,Test Scenario,Test Steps,Expected Result,Status (Pass/Fail/Blocked),Comments
+Supabase Auth,AUTH_01,Supabase connection check,"1. Open App
+2. Check console for connection errors","App loads without Supabase connection errors",,
+Login (Role-Based),AUTH_02,Learner Login Redirection,"1. Enter valid Learner credentials
+2. Click Login","Redirected to /dashboard (Learner Dashboard)",,
+Login (Role-Based),AUTH_03,Expert Login Redirection,"1. Enter valid Expert credentials
+2. Click Login","Redirected to /expert/dashboard",,
+Login (Role-Based),AUTH_04,Admin Login Redirection,"1. Enter valid Admin credentials
+2. Click Login","Redirected to /admin",,
+Signup (Role Selection),AUTH_05,New Learner Signup,"1. Select authentication tab
+2. Choose Role 'Learner'
+3. Fill details & Submit","Account created, redirected to Dashboard",,
+Signup (Role Selection),AUTH_06,New Expert Signup,"1. Select Role 'Expert'
+2. Fill details & Submit","Account created, User Status is 'Pending'",,
+Signup (Role Selection),AUTH_07,Admin Signup Key Validation,"1. Select Role 'Admin'
+2. Enter invalid Secret Key","Error message displayed, Signup blocked",,
+Form Validation,VAL_01,Required Fields Check,"1. Leave email/password empty
+2. Submit form","Form shows 'Required' error messages",,
+Expert Identity Proof,STO_01,Identity Document Upload,"1. Expert Signup form
+2. Upload PDF/Image file
+3. Submit","File stored in Supabase 'identity_proofs' bucket",,
+Database Schema,DB_01,Profiles Table Roles,"1. Check 'profiles' table in Supabase","Field 'role' exists and is correct (learner/expert/admin)",,
+Database Schema,DB_02,Expert Status Field,"1. Check new expert record in 'profiles'","Status field is 'pending' by default",,
+Security (RLS),SEC_01,Role-Based Access,"1. Login as Learner
+2. Try to access /admin route","Access Denied / Redirected",,
+Learner Dashboard,DASH_01,Dashboard Elements,"1. Login as Learner","'My Bookings' and 'Find Experts' sections are visible",,
+Expert Dashboard,DASH_02,Stats & Overview,"1. Login as Expert","View Total Sessions and Student count stats",,
+Admin Dashboard,ADM_01,Approval Interface,"1. Login as Admin
+2. View Pending Experts list","List shows pending expert applications",,
+Admin Dashboard,ADM_02,Approve Expert,"1. Click 'Approve' on an expert","Expert status updates to 'active' in DB",,
+Bookings,BOOK_01,Create Booking,"1. Select Expert -> Book Slot
+2. Confirm Booking","Row added to 'bookings' table",,
+Expert Browsing,EXP_01,Filter Experts,"1. Go to Expert List
+2. Filter by 'Math'","Only Math experts are displayed",,
+Booking Confirmation,BOOK_02,Booking Success,"1. Complete Booking flow","Success message shown, redirected to My Bookings",,
+Availability,AVAIL_01,Set Availability,"1. Expert Dash -> Add Slot (Mon 10am)","Slot saved to 'availability' table",,
+Availability,AVAIL_02,Real-time Check,"1. Learner clicks Book button for Mon 10am","Slot is selectable (if not booked)",,
+Calendar Interface,CAL_01,Visual Calendar,"1. Expert Dash -> Toggle Calendar View","Calendar displays booked sessions",,
+Personal Events,CAL_02,Add Personal Event,"1. Expert Calendar -> Click Slot
+2. Add 'Doctor Appt'","Event appears on calendar & blocks booking",,
+Notifications,NOTIF_01,Email on Booking,"1. Create Booking","Email sent to Expert & Learner (via EmailJS)",,
+Meeting Room,MEET_01,Video Call,"1. Join Meeting
+2. Check Video/Audio","Local and Remote streams are visible",,
+Meeting Room,MEET_02,Chat Functionality,"1. Type message -> Send","Message appears instantly for peer",,
+Meeting Room,MEET_03,File Sharing,"1. Chat -> Upload File","File link appears in chat and opens correctly",,
+Meeting Room,MEET_04,Whiteboard,"1. Draw on Whiteboard","Strokes sync to other user's screen",,
+Session Security,MEET_05,Time-Gating,"1. Join 15 mins early","Access Blocked (Too Early message)",,
+Session Security,MEET_06,Session End Lock,"1. Try joining after end time","Access Blocked (Session Ended)",,
