@@ -9,7 +9,7 @@ import Whiteboard from '../components/meeting/Whiteboard';
 
 const MeetingRoom = () => {
     const { bookingId } = useParams();
-    const { bookings } = useData();
+    const { bookings, completeBooking } = useData();
     const { user } = useAuth();
     const navigate = useNavigate();
 
@@ -226,8 +226,10 @@ const MeetingRoom = () => {
                         </button>
                     </div>
                     <button
-                        onClick={() => {
+                        onClick={async () => {
                             if (window.confirm("End session?")) {
+                                // Mark booking as completed
+                                await completeBooking(bookingId);
                                 navigate(`/feedback/${bookingId}`);
                             }
                         }}

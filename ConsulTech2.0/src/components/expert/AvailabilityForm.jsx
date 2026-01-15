@@ -38,6 +38,35 @@ const AvailabilityForm = () => {
     const addSlot = async (e) => {
         e.preventDefault();
         setError('');
+
+        // 1. Basic validation: End time must be after start time
+        if (endTime <= startTime) {
+            setError('End time must be after start time.');
+            return;
+        }
+
+        // 2. Conflict check: Prevent overlapping slots on the same day
+        const hasOverlap = slots.some(s => {
+            if (s.day !== day) return false;
+
+            // Convert to comparable formats if needed, but HH:MM strings work fine for comparison
+            const newStart = startTime;
+            const newEnd = endTime;
+            const existingStart = s.startTime;
+            const existingEnd = s.endTime;
+
+            return (
+                (newStart >= existingStart && newStart < existingEnd) || // New starts inside existing
+                (newEnd > existingStart && newEnd <= existingEnd) ||     // New ends inside existing
+                (newStart <= existingStart && newEnd >= existingEnd)     // Existing is wrapped by new
+            );
+        });
+
+        if (hasOverlap) {
+            setError('This slot overlaps with an existing availability slot on ' + day + '.');
+            return;
+        }
+
         setLoading(true);
 
         try {
