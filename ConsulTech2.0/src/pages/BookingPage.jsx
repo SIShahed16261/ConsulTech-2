@@ -3,6 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { useData } from '../context/DataContext';
 import { useAuth } from '../context/AuthContext';
 import Swal from 'sweetalert2';
+import { formatDateForDisplay } from '../utils/dateUtils';
 
 const BookingPage = () => {
     const { expertId } = useParams();
@@ -32,14 +33,13 @@ const BookingPage = () => {
 
                         const formatted = data.map(s => ({
                             id: s.id,
-                            day: s.day_of_week,
+                            slotDate: s.slot_date,
                             startTime: s.start_time,
                             endTime: s.end_time
                         })).filter(slot => {
-                            // Check if this slot is already booked
-                            // Booking 'date' stores the day (e.g., 'Monday') and 'time' stores range
+                            // Check if this specific date/time is already booked
                             const isBooked = expertBookings.some(b =>
-                                b.date === slot.day &&
+                                b.booking_date === slot.slotDate &&
                                 b.time === `${slot.startTime} - ${slot.endTime}`
                             );
                             return !isBooked;
@@ -128,10 +128,10 @@ const BookingPage = () => {
                                         backgroundColor: selectedSlot?.id === slot.id ? '#eff6ff' : 'white',
                                         cursor: 'pointer',
                                         textAlign: 'center',
-                                        minWidth: '120px'
+                                        minWidth: '180px'
                                     }}
                                 >
-                                    <div style={{ fontWeight: 600 }}>{slot.day}</div>
+                                    <div style={{ fontWeight: 600, marginBottom: '0.25rem' }}>{formatDateForDisplay(slot.slotDate)}</div>
                                     <div style={{ fontSize: '0.9rem', color: 'var(--text-muted)' }}>{slot.startTime} - {slot.endTime}</div>
                                 </button>
                             ))}

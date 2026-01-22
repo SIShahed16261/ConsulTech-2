@@ -3,6 +3,8 @@ import { useData } from '../context/DataContext';
 import TaskCalendar from '../components/common/TaskCalendar';
 import { useAuth } from '../context/AuthContext';
 import { Link } from 'react-router-dom';
+import moment from 'moment';
+import { parseDateTime, formatDateForDisplay } from '../utils/dateUtils';
 import ProfileCard from '../components/common/ProfileCard';
 import StatCard from '../components/common/StatCard';
 import ActivityTimeline from '../components/common/ActivityTimeline';
@@ -35,7 +37,7 @@ const LearnerDashboard = () => {
         .map(booking => ({
             type: 'booking',
             title: `Session with ${booking.expertName || 'Expert'}`,
-            description: `${booking.subject} - ${booking.date} at ${booking.time}`,
+            description: `${booking.subject} - ${booking.booking_date ? formatDateForDisplay(booking.booking_date) : 'TBD'} at ${booking.time}`,
             date: booking.created_at || new Date().toISOString(),
         }));
 
@@ -176,9 +178,17 @@ const LearnerDashboard = () => {
                                             <div>
                                                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.5rem' }}>
                                                     <h4 style={{ margin: 0 }}>{booking.subject}</h4>
+                                                    {(() => {
+                                                        if (booking.booking_date) {
+                                                            const [endStr] = booking.time.split(' - ').slice(1);
+                                                            const endTime = parseDateTime(booking.booking_date, endStr);
+                                                            if (moment().isAfter(endTime)) return <span style={{ color: '#ef4444', fontSize: '0.75rem', fontWeight: 600 }}>(Missed)</span>;
+                                                        }
+                                                        return null;
+                                                    })()}
                                                 </div>
                                                 <p style={{ margin: 0, color: 'var(--text-muted)' }}>
-                                                    with <strong>{booking.expertName || 'Expert'}</strong> on {booking.date} ({booking.time})
+                                                    with <strong>{booking.expertName || 'Expert'}</strong> on {booking.booking_date ? formatDateForDisplay(booking.booking_date) : 'TBD'} ({booking.time})
                                                 </p>
                                             </div>
                                             <div style={{ display: 'flex', gap: '1rem' }}>

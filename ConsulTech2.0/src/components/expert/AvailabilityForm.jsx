@@ -2,15 +2,16 @@ import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useData } from '../../context/DataContext';
 import Swal from 'sweetalert2';
+import { getTodayString, formatDateForDisplay } from '../../utils/dateUtils';
 
 const AvailabilityForm = () => {
     const { user } = useAuth();
     const { getExpertAvailability, addAvailabilitySlot, removeAvailabilitySlot } = useData();
 
     const [slots, setSlots] = useState([]);
-    const [day, setDay] = useState('Monday');
+    const [slotDate, setSlotDate] = useState(getTodayString());
     const [startTime, setStartTime] = useState('09:00');
-    const [endTime, setEndTime] = useState('17:00');
+    const [endTime, setEndTime] = useState('11:00');
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
 
@@ -23,12 +24,10 @@ const AvailabilityForm = () => {
     const loadSlots = async () => {
         setLoading(true);
         const data = await getExpertAvailability(user.id);
-        // Map DB fields to UI fields if necessary, or just use DB fields
-        // DB: day_of_week, start_time, end_time
-        // UI: day, startTime, endTime
+        // Map DB fields to UI fields
         setSlots(data.map(s => ({
             id: s.id,
-            day: s.day_of_week,
+            slotDate: s.slot_date,
             startTime: s.start_time,
             endTime: s.end_time
         })));
@@ -45,11 +44,22 @@ const AvailabilityForm = () => {
             return;
         }
 
-        // 2. Conflict check: Prevent overlapping slots on the same day
-        const hasOverlap = slots.some(s => {
-            if (s.day !== day) return false;
+        // 1.1 Duration validation: Max 2 hours
+        const [startH, startM] = startTime.split(':').map(Number);
+        const [endH, endM] = endTime.split(':').map(Number);
+        const durationMinutes = (endH * 60 + endM) - (startH * 60 + startM);
 
-            // Convert to comparable formats if needed, but HH:MM strings work fine for comparison
+        if (durationMinutes > 120) {
+            setError('Availability slots cannot exceed 2 hours.');
+            return;
+        }
+
+        // 2. Conflict check: Prevent overlapping slots on the same date
+        const hasOverlap = slots.some(s => {
+            // Only check slots on the same date
+            if (s.slotDate !== slotDate) return false;
+
+            // Check for time overlaps
             const newStart = startTime;
             const newEnd = endTime;
             const existingStart = s.startTime;
@@ -63,23 +73,28 @@ const AvailabilityForm = () => {
         });
 
         if (hasOverlap) {
-            setError('This slot overlaps with an existing availability slot on ' + day + '.');
+            setError(`This slot overlaps with an existing availability slot on ${slotDate}.`);
             return;
         }
 
         setLoading(true);
 
         try {
-            const newSlotData = { day, startTime, endTime };
+            const newSlotData = { slotDate, startTime, endTime };
             const savedSlot = await addAvailabilitySlot(user.id, newSlotData);
 
             // Update local UI
             setSlots([...slots, {
                 id: savedSlot.id,
-                day: savedSlot.day_of_week,
+                slotDate: savedSlot.slot_date,
                 startTime: savedSlot.start_time,
                 endTime: savedSlot.end_time
             }]);
+
+            // Reset form
+            setSlotDate(getTodayString());
+            setStartTime('09:00');
+            setEndTime('11:00');
         } catch (err) {
             console.error(err);
             setError('Failed to save slot. ' + err.message);
@@ -125,16 +140,15 @@ const AvailabilityForm = () => {
 
             <form onSubmit={addSlot} style={{ display: 'flex', gap: '1rem', alignItems: 'flex-end', marginBottom: '1.5rem', flexWrap: 'wrap' }}>
                 <div>
-                    <label style={{ display: 'block', fontSize: '0.85rem', marginBottom: '0.3rem' }}>Day</label>
-                    <select
-                        value={day}
-                        onChange={(e) => setDay(e.target.value)}
+                    <label style={{ display: 'block', fontSize: '0.85rem', marginBottom: '0.3rem' }}>Date</label>
+                    <input
+                        type="date"
+                        value={slotDate}
+                        min={getTodayString()}
+                        onChange={(e) => setSlotDate(e.target.value)}
                         style={{ padding: '0.5rem', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-color)' }}
-                    >
-                        {['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'].map(d => (
-                            <option key={d} value={d}>{d}</option>
-                        ))}
-                    </select>
+                        required
+                    />
                 </div>
                 <div>
                     <label style={{ display: 'block', fontSize: '0.85rem', marginBottom: '0.3rem' }}>Start Time</label>
@@ -173,7 +187,11 @@ const AvailabilityForm = () => {
                                 borderBottom: '1px solid var(--border-color)',
                                 alignItems: 'center'
                             }}>
-                                <span><strong>{slot.day}</strong>: {slot.startTime} - {slot.endTime}</span>
+                                <span>
+                                    <strong>{formatDateForDisplay(slot.slotDate)}</strong>
+                                    <br />
+                                    {slot.startTime} - {slot.endTime}
+                                </span>
                                 <button
                                     onClick={() => removeSlot(slot.id)}
                                     style={{ color: '#ef4444', fontSize: '0.85rem', fontWeight: 600 }}

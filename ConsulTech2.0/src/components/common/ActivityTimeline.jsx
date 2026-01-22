@@ -2,6 +2,8 @@ import React from 'react';
 import { FaCalendarCheck, FaVideo, FaStar, FaUserPlus, FaClock } from 'react-icons/fa';
 import { useNavigate } from 'react-router-dom';
 import Swal from 'sweetalert2';
+import moment from 'moment';
+import { parseDateTime, formatDateForDisplay } from '../../utils/dateUtils';
 
 const ActivityTimeline = ({
     activities = [],
@@ -83,7 +85,7 @@ const ActivityTimeline = ({
                 html: `
                     <div style="text-align: left; margin: 1rem 0;">
                         <p style="margin: 0.5rem 0;"><strong>Subject:</strong> ${booking.subject}</p>
-                        <p style="margin: 0.5rem 0;"><strong>Date:</strong> ${booking.date}</p>
+                        <p style="margin: 0.5rem 0;"><strong>Date:</strong> ${booking.booking_date ? formatDateForDisplay(booking.booking_date) : 'TBD'}</p>
                         <p style="margin: 0.5rem 0;"><strong>Time:</strong> ${booking.time}</p>
                         <p style="margin: 0.5rem 0;"><strong>Status:</strong> ${booking.status || 'upcoming'}</p>
                     </div>
@@ -317,6 +319,21 @@ const ActivityTimeline = ({
                                         marginBottom: '0.25rem',
                                     }}>
                                         {activity.title}
+                                        {(() => {
+                                            if (activity.type === 'booking') {
+                                                const booking = bookings.find(b =>
+                                                    b.subject === activity.title.replace('Session with ', '') ||
+                                                    activity.description.includes(b.subject)
+                                                );
+                                                if (booking && booking.booking_date) {
+                                                    const now = new Date();
+                                                    const [endStr] = booking.time.split(' - ').slice(1);
+                                                    const endDate = parseDateTime(booking.booking_date, endStr);
+                                                    if (now > endDate) return <span style={{ color: '#ef4444', fontSize: '0.75rem', marginLeft: '0.5rem' }}>(Missed)</span>;
+                                                }
+                                            }
+                                            return null;
+                                        })()}
                                     </div>
                                     {activity.description && (
                                         <div style={{

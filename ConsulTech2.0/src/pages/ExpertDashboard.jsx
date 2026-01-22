@@ -1,6 +1,10 @@
 import React, { useState } from 'react';
+import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useData } from '../context/DataContext';
+import moment from 'moment';
+import Swal from 'sweetalert2';
+import { parseDateTime, formatDateForDisplay } from '../utils/dateUtils';
 import AvailabilityForm from '../components/expert/AvailabilityForm';
 import TaskCalendar from '../components/common/TaskCalendar';
 import ProfileCard from '../components/common/ProfileCard';
@@ -12,6 +16,7 @@ const ExpertDashboard = () => {
     const { user } = useAuth();
     const { bookings, cancelBooking, personalEvents, addPersonalEvent, deletePersonalEvent, updatePersonalEvent } = useData();
     const [view, setView] = useState('list'); // 'list' or 'calendar'
+    const navigate = useNavigate();
 
     const myBookings = bookings.filter(b => b.expert_id === user?.id);
 
@@ -28,7 +33,7 @@ const ExpertDashboard = () => {
         .map(booking => ({
             type: 'booking',
             title: `Session with ${booking.learnerName || 'Student'}`,
-            description: `${booking.subject} - ${booking.date} at ${booking.time}`,
+            description: `${booking.subject} - ${booking.booking_date ? formatDateForDisplay(booking.booking_date) : 'TBD'} at ${booking.time}`,
             date: booking.created_at || new Date().toISOString(),
         }));
 
@@ -170,13 +175,54 @@ const ExpertDashboard = () => {
                                                 <h4 style={{ marginBottom: '0.25rem' }}>{booking.subject}</h4>
                                                 <p style={{ margin: 0, fontSize: '0.9rem', color: 'var(--text-muted)' }}>
                                                     Student: <strong>{booking.learnerName || 'Unknown Learner'}</strong> <br />
-                                                    {booking.date} at {booking.time}
+                                                    {booking.booking_date ? formatDateForDisplay(booking.booking_date) : 'TBD'} at {booking.time}
                                                 </p>
                                             </div>
-                                            <div>
-                                                <a href={`/meeting/${booking.id}`} className="btn btn-primary" style={{ fontSize: '0.85rem', padding: '0.4rem 0.8rem' }}>
+                                            <div style={{ display: 'flex', gap: '0.5rem' }}>
+                                                <Link to={`/booking/${booking.id}`} className="btn btn-primary" style={{ fontSize: '0.85rem', padding: '0.4rem 0.8rem' }}>
+                                                    View Details
+                                                </Link>
+                                                <button
+                                                    onClick={() => {
+                                                        if (!booking.booking_date) {
+                                                            Swal.fire({
+                                                                title: 'Error',
+                                                                text: 'Booking date is missing.',
+                                                                icon: 'error',
+                                                                confirmButtonColor: 'hsl(250, 80%, 60%)'
+                                                            });
+                                                            return;
+                                                        }
+
+                                                        const [startStr, endStr] = booking.time.split(' - ');
+                                                        const now = new Date();
+                                                        const startTime = parseDateTime(booking.booking_date, startStr);
+                                                        const endTime = parseDateTime(booking.booking_date, endStr);
+
+                                                        if (now > endTime) {
+                                                            Swal.fire({
+                                                                title: 'Session Ended',
+                                                                text: 'This session has already ended.',
+                                                                icon: 'error',
+                                                                confirmButtonColor: 'hsl(250, 80%, 60%)'
+                                                            });
+                                                        } else if (now < new Date(startTime.getTime() - 15 * 60000)) {
+                                                            const joinTime = new Date(startTime.getTime() - 15 * 60000);
+                                                            Swal.fire({
+                                                                title: 'Too Early!',
+                                                                text: `You can only join the meeting 15 minutes before the scheduled time. Please come back at ${joinTime.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}.`,
+                                                                icon: 'info',
+                                                                confirmButtonColor: 'hsl(250, 80%, 60%)'
+                                                            });
+                                                        } else {
+                                                            navigate(`/meeting/${booking.id}`);
+                                                        }
+                                                    }}
+                                                    className="btn btn-primary"
+                                                    style={{ fontSize: '0.85rem', padding: '0.4rem 0.8rem', backgroundColor: '#6b7280' }}
+                                                >
                                                     Join
-                                                </a>
+                                                </button>
                                             </div>
                                         </div>
                                     ))}

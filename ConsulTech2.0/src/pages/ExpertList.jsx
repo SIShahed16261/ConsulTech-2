@@ -6,13 +6,16 @@ import { useNavigate } from 'react-router-dom';
 const ExpertList = () => {
     const { experts } = useData();
     const { user } = useAuth();
-    const [filter, setFilter] = useState({ expertise: '', complexity: 'all' });
+    const [filter, setFilter] = useState({ search: '', complexity: 'all' });
     const navigate = useNavigate();
 
     const filteredExperts = experts.filter(expert => {
-        const matchesExpertise = expert.expertise.toLowerCase().includes(filter.expertise.toLowerCase());
+        const query = filter.search.toLowerCase();
+        const matchesSearch =
+            expert.name.toLowerCase().includes(query) ||
+            expert.expertise.toLowerCase().includes(query);
         const matchesComplexity = filter.complexity === 'all' || expert.complexity === filter.complexity;
-        return matchesExpertise && matchesComplexity;
+        return matchesSearch && matchesComplexity;
     });
 
     return (
@@ -33,9 +36,9 @@ const ExpertList = () => {
                 <div style={{ flex: 1, minWidth: '200px' }}>
                     <input
                         type="text"
-                        placeholder="Search by expertise (e.g. Math, React)..."
-                        value={filter.expertise}
-                        onChange={(e) => setFilter(prev => ({ ...prev, expertise: e.target.value }))}
+                        placeholder="Search by name or expertise (e.g. Math, React)..."
+                        value={filter.search}
+                        onChange={(e) => setFilter(prev => ({ ...prev, search: e.target.value }))}
                         style={{ width: '100%', padding: '0.75rem', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-color)' }}
                     />
                 </div>

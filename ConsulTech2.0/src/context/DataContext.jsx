@@ -2,6 +2,7 @@ import React, { createContext, useContext, useState, useEffect } from 'react';
 import { supabase } from '../supabase';
 import Swal from 'sweetalert2';
 import { notifyBookingCreated, notifyBookingCancelled } from '../utils/EmailService';
+import { isPastDate, isPastDateTime, parseDateTime, formatDateForInput, getTodayString } from '../utils/dateUtils';
 
 const DataContext = createContext(null);
 
@@ -69,29 +70,49 @@ export const DataProvider = ({ children }) => {
     // Add Booking
     const addBooking = async (bookingData) => {
         try {
-            // 1. Conflict Check: Expert
+            // 1. Validate booking date is not in the past
+            if (isPastDate(bookingData.slot.slotDate)) {
+                throw new Error('Cannot book sessions for past dates.');
+            }
+
+            // 2. Conflict Check: Expert - check if this specific date/time is already booked
             const { data: expertConflicts, error: expertConflictError } = await supabase
                 .from('bookings')
                 .select('*')
                 .eq('expert_id', bookingData.expertId)
-                .eq('date', bookingData.slot.day)
+                .eq('booking_date', bookingData.slot.slotDate)
                 .eq('time', `${bookingData.slot.startTime} - ${bookingData.slot.endTime}`);
 
             if (expertConflictError) throw expertConflictError;
             if (expertConflicts.length > 0) throw new Error("This expert is already booked for this slot.");
 
-            // 2. Conflict Check: Learner bookings
-            const { data: learnerConflicts, error: learnerConflictError } = await supabase
+            // 3. Conflict Check: Learner bookings - check for datetime overlaps
+            const { data: learnerBookings, error: learnerConflictError } = await supabase
                 .from('bookings')
                 .select('*')
                 .eq('learner_id', bookingData.learnerId)
-                .eq('date', bookingData.slot.day)
-                .eq('time', `${bookingData.slot.startTime} - ${bookingData.slot.endTime}`);
+                .eq('booking_date', bookingData.slot.slotDate);
 
             if (learnerConflictError) throw learnerConflictError;
-            if (learnerConflicts.length > 0) throw new Error("You already have another session scheduled at this time.");
 
-            // 3. Conflict Check: Learner personal events
+            // Check for time overlaps on the same date
+            const hasLearnerConflict = learnerBookings.some(b => {
+                const [existingStart, existingEnd] = b.time.split(' - ');
+                const newStart = bookingData.slot.startTime;
+                const newEnd = bookingData.slot.endTime;
+
+                return (
+                    (newStart >= existingStart && newStart < existingEnd) ||
+                    (newEnd > existingStart && newEnd <= existingEnd) ||
+                    (newStart <= existingStart && newEnd >= existingEnd)
+                );
+            });
+
+            if (hasLearnerConflict) {
+                throw new Error("You already have another session scheduled at this time.");
+            }
+
+            // 4. Conflict Check: Learner personal events
             const { data: { user } } = await supabase.auth.getUser();
             if (user) {
                 const { data: personalEventsData } = await supabase
@@ -100,23 +121,9 @@ export const DataProvider = ({ children }) => {
                     .eq('user_id', user.id);
 
                 if (personalEventsData && personalEventsData.length > 0) {
-                    // Parse booking time
-                    const [startStr, endStr] = bookingData.slot.startTime.split(':');
-                    const [endHourStr, endMinStr] = bookingData.slot.endTime.split(':');
-
-                    // Create date objects for the booking (using today's date as placeholder for day-of-week)
-                    const dayMap = { 'Sunday': 0, 'Monday': 1, 'Tuesday': 2, 'Wednesday': 3, 'Thursday': 4, 'Friday': 5, 'Saturday': 6 };
-                    const today = new Date();
-                    const targetDayIndex = dayMap[bookingData.slot.day];
-                    const daysUntilTarget = (targetDayIndex - today.getDay() + 7) % 7;
-                    const bookingDate = new Date(today);
-                    bookingDate.setDate(today.getDate() + daysUntilTarget);
-
-                    const bookingStart = new Date(bookingDate);
-                    bookingStart.setHours(parseInt(startStr), parseInt(startStr.split(':')[1] || 0), 0);
-
-                    const bookingEnd = new Date(bookingDate);
-                    bookingEnd.setHours(parseInt(endHourStr), parseInt(endMinStr), 0);
+                    // Use actual booking date and time
+                    const bookingStart = parseDateTime(bookingData.slot.slotDate, bookingData.slot.startTime);
+                    const bookingEnd = parseDateTime(bookingData.slot.slotDate, bookingData.slot.endTime);
 
                     // Check for conflicts with personal events
                     const hasPersonalConflict = personalEventsData.some(event => {
@@ -140,7 +147,7 @@ export const DataProvider = ({ children }) => {
                 expert_id: bookingData.expertId,
                 learner_id: bookingData.learnerId,
                 subject: bookingData.subject,
-                date: bookingData.slot.day,
+                booking_date: bookingData.slot.slotDate,
                 time: `${bookingData.slot.startTime} - ${bookingData.slot.endTime}`,
                 status: 'upcoming'
             };
@@ -294,25 +301,50 @@ export const DataProvider = ({ children }) => {
 
     // Availability Helpers
     const getExpertAvailability = async (expertId) => {
+        const today = getTodayString();
+
         const { data, error } = await supabase
             .from('availability')
             .select('*')
             .eq('expert_id', expertId)
-            .eq('is_active', true);
+            .eq('is_active', true)
+            .gte('slot_date', today); // Only get future slots
+
         if (error) return [];
-        return data;
+
+        // Additional client-side filter to remove expired slots
+        const now = new Date();
+        return (data || []).filter(slot => {
+            const slotEnd = parseDateTime(slot.slot_date, slot.end_time);
+            return slotEnd > now;
+        });
     };
 
     const addAvailabilitySlot = async (userId, slotData) => {
-        // 1. Conflict check: Fetch existing slots for this expert on this day
+        // 1. Validate date is not in the past
+        if (isPastDate(slotData.slotDate)) {
+            throw new Error('Cannot create availability slots for past dates.');
+        }
+
+        // 2. Validate duration (max 2 hours)
+        const [startH, startM] = slotData.startTime.split(':').map(Number);
+        const [endH, endM] = slotData.endTime.split(':').map(Number);
+        const durationMinutes = (endH * 60 + endM) - (startH * 60 + startM);
+
+        if (durationMinutes > 120) {
+            throw new Error('Availability slots cannot exceed 2 hours.');
+        }
+
+        // 3. Conflict check: Fetch existing slots for this expert on this specific date
         const { data: existingSlots, error: fetchError } = await supabase
             .from('availability')
             .select('*')
             .eq('expert_id', userId)
-            .eq('day_of_week', slotData.day);
+            .eq('slot_date', slotData.slotDate);
 
         if (fetchError) throw fetchError;
 
+        // 4. Check for time overlaps on the same date
         const hasOverlap = existingSlots.some(s => {
             const newStart = slotData.startTime;
             const newEnd = slotData.endTime;
@@ -327,18 +359,21 @@ export const DataProvider = ({ children }) => {
         });
 
         if (hasOverlap) {
-            throw new Error(`Time conflict! This slot overlaps with an existing availability on ${slotData.day}.`);
+            throw new Error(`Time conflict! This slot overlaps with an existing availability on ${slotData.slotDate}.`);
         }
 
+        // 5. Insert the new slot
         const { data, error } = await supabase
             .from('availability')
             .insert([{
                 expert_id: userId,
-                day_of_week: slotData.day,
+                slot_date: slotData.slotDate,
                 start_time: slotData.startTime,
-                end_time: slotData.endTime
+                end_time: slotData.endTime,
+                is_recurring: false
             }])
             .select().single();
+
         if (error) throw error;
         return data;
     };
@@ -348,12 +383,47 @@ export const DataProvider = ({ children }) => {
         if (error) throw error;
     };
 
+    // Cleanup past unbooked slots
+    const cleanupPastSlots = async () => {
+        const now = new Date().toISOString();
+        const today = getTodayString();
+
+        // Get all past slots that are not booked
+        const { data: pastSlots } = await supabase
+            .from('availability')
+            .select('id, slot_date, end_time')
+            .lt('slot_date', today);
+
+        if (!pastSlots || pastSlots.length === 0) return;
+
+        // Check which ones are not booked
+        const { data: bookings } = await supabase
+            .from('bookings')
+            .select('expert_id, booking_date, time');
+
+        const unbookedSlotIds = pastSlots.filter(slot => {
+            const isBooked = bookings?.some(b =>
+                b.booking_date === slot.slot_date
+            );
+            return !isBooked;
+        }).map(s => s.id);
+
+        // Delete unbooked past slots
+        if (unbookedSlotIds.length > 0) {
+            await supabase
+                .from('availability')
+                .delete()
+                .in('id', unbookedSlotIds);
+        }
+    };
+
     // Init
     useEffect(() => {
         const init = async () => {
             await fetchExperts();
             await fetchBookings();
             await fetchPersonalEvents();
+            await cleanupPastSlots(); // Clean up past slots on init
             setLoading(false);
         };
         init();
@@ -393,6 +463,7 @@ export const DataProvider = ({ children }) => {
             getExpertAvailability,
             addAvailabilitySlot,
             removeAvailabilitySlot,
+            cleanupPastSlots,
             addPersonalEvent,
             deletePersonalEvent,
             updatePersonalEvent

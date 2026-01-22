@@ -2,7 +2,10 @@ import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { supabase } from '../supabase';
 import { useAuth } from '../context/AuthContext';
+import moment from 'moment';
+import Swal from 'sweetalert2';
 import { useData } from '../context/DataContext';
+import { formatDateForDisplay, parseDateTime } from '../utils/dateUtils';
 
 const BookingDetails = () => {
     const { bookingId } = useParams();
@@ -48,9 +51,21 @@ const BookingDetails = () => {
     const isExpert = user && user.id === booking.expert_id;
     const isLearner = user && user.id === booking.learner_id;
 
-    // Calculate if session is active (basic check)
-    // Note: This relies on the "Day Name" logic we have. 
-    // Ideally we assume the session is upcoming if status is 'upcoming'.
+    const getSessionState = () => {
+        if (!booking || !booking.booking_date) return null;
+
+        const [startStr, endStr] = booking.time.split(' - ');
+        const now = new Date();
+
+        const startTime = parseDateTime(booking.booking_date, startStr);
+        const endTime = parseDateTime(booking.booking_date, endStr);
+
+        if (now > endTime) return 'missed';
+        if (now >= new Date(startTime.getTime() - 15 * 60000)) return 'active'; // 15 minutes before
+        return 'upcoming';
+    };
+
+    const sessionState = getSessionState();
 
     return (
         <div className="container" style={{ padding: '2rem 0', maxWidth: '800px' }}>
@@ -65,13 +80,13 @@ const BookingDetails = () => {
                         marginTop: '0.5rem',
                         display: 'inline-block',
                         padding: '0.25rem 0.75rem',
-                        backgroundColor: '#dbeafe',
-                        color: '#1e40af',
+                        backgroundColor: sessionState === 'missed' ? '#fee2e2' : (sessionState === 'active' ? '#dcfce7' : '#dbeafe'),
+                        color: sessionState === 'missed' ? '#b91c1c' : (sessionState === 'active' ? '#15803d' : '#1e40af'),
                         borderRadius: '1rem',
                         fontSize: '0.9rem',
                         fontWeight: 600
                     }}>
-                        {booking.status.toUpperCase()}
+                        {sessionState === 'missed' ? 'MISSED' : (sessionState === 'active' ? 'ACTIVE' : (booking.status?.toUpperCase() || 'UPCOMING'))}
                     </span>
                 </header>
 
@@ -79,7 +94,7 @@ const BookingDetails = () => {
                     <div>
                         <h4 style={{ color: 'var(--text-muted)', marginBottom: '0.5rem' }}>Time & Date</h4>
                         <p style={{ fontSize: '1.1rem', fontWeight: 500 }}>
-                            {booking.date} <br />
+                            {formatDateForDisplay(booking.booking_date)} <br />
                             {booking.time}
                         </p>
                     </div>
@@ -98,9 +113,42 @@ const BookingDetails = () => {
                 </div>
 
                 <div style={{ display: 'flex', gap: '1rem', paddingTop: '1rem', borderTop: '1px solid var(--border-color)' }}>
-                    <Link to={`/meeting/${booking.id}`} className="btn btn-primary" style={{ flex: 1, textAlign: 'center' }}>
-                        Join Meeting Room
-                    </Link>
+                    <button
+                        onClick={() => {
+                            const state = getSessionState();
+
+                            if (state === 'missed') {
+                                Swal.fire({
+                                    title: 'Session Ended',
+                                    text: 'This session has already ended and cannot be joined.',
+                                    icon: 'error',
+                                    confirmButtonColor: 'hsl(250, 80%, 60%)'
+                                });
+                            } else if (state === 'upcoming') {
+                                const [startStr] = booking.time.split(' - ');
+                                const startTime = parseDateTime(booking.booking_date, startStr);
+                                const joinTime = new Date(startTime.getTime() - 15 * 60000);
+
+                                Swal.fire({
+                                    title: 'Too Early!',
+                                    text: `You can only join the meeting 15 minutes before the scheduled time. Please come back at ${joinTime.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}.`,
+                                    icon: 'info',
+                                    confirmButtonColor: 'hsl(250, 80%, 60%)'
+                                });
+                            } else {
+                                navigate(`/meeting/${booking.id}`);
+                            }
+                        }}
+                        className="btn btn-primary"
+                        style={{
+                            flex: 1,
+                            textAlign: 'center',
+                            opacity: sessionState === 'missed' ? 0.7 : 1,
+                            backgroundColor: sessionState === 'active' ? 'var(--primary-color)' : '#6b7280'
+                        }}
+                    >
+                        {sessionState === 'missed' ? 'Session Ended' : (sessionState === 'active' ? 'Join Meeting Room' : 'Join Room (Coming Soon)')}
+                    </button>
 
                     <button
                         onClick={handleCancel}

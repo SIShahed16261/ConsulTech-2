@@ -6,6 +6,7 @@ import { supabase } from '../supabase';
 import Swal from 'sweetalert2';
 import VideoCall from '../components/meeting/VideoCall';
 import Whiteboard from '../components/meeting/Whiteboard';
+import { parseDateTime } from '../utils/dateUtils';
 
 const MeetingRoom = () => {
     const { bookingId } = useParams();
@@ -61,12 +62,12 @@ const MeetingRoom = () => {
 
         const checkTime = () => {
             try {
-                // booking.date format: "YYYY-MM-DD"
+                // booking.booking_date format: "YYYY-MM-DD"
                 // booking.time format: "HH:MM - HH:MM"
                 const [startStr, endStr] = booking.time.split(' - ');
 
-                const startDateTime = new Date(`${booking.date}T${startStr}:00`);
-                const endDateTime = new Date(`${booking.date}T${endStr}:00`);
+                const startDateTime = parseDateTime(booking.booking_date, startStr);
+                const endDateTime = parseDateTime(booking.booking_date, endStr);
                 const now = new Date();
 
                 // Allow 10 mins before

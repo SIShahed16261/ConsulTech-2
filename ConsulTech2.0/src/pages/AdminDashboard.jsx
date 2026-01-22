@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { supabase } from '../supabase';
 import Swal from 'sweetalert2';
+import moment from 'moment';
+import { parseDateTime } from '../utils/dateUtils';
 
 const AdminDashboard = () => {
     const [view, setView] = useState('pending'); // 'pending', 'users', 'monitor'
@@ -175,7 +177,14 @@ const AdminDashboard = () => {
                                                     color: b.status === 'upcoming' ? '#1e40af' : '#374151',
                                                     padding: '0.2rem 0.6rem', borderRadius: '10px', fontSize: '0.85rem'
                                                 }}>
-                                                    {b.status}
+                                                    {(() => {
+                                                        if (b.booking_date) {
+                                                            const [endStr] = b.time.split(' - ').slice(1);
+                                                            const endTime = parseDateTime(b.booking_date, endStr);
+                                                            if (moment().isAfter(endTime)) return 'missed';
+                                                        }
+                                                        return b.status;
+                                                    })()}
                                                 </span>
                                             </td>
                                         </tr>

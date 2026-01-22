@@ -5,6 +5,7 @@ import 'react-big-calendar/lib/css/react-big-calendar.css';
 import { useNavigate } from 'react-router-dom';
 import Swal from 'sweetalert2';
 import { FaCalendarAlt, FaPlus } from 'react-icons/fa';
+import { parseDateTime } from '../../utils/dateUtils';
 
 const localizer = momentLocalizer(moment);
 
@@ -15,15 +16,11 @@ const TaskCalendar = ({ bookings = [], personalEvents = [], role, onAddEvent, on
     const events = useMemo(() => {
         const bookingEvents = bookings.map(booking => {
             try {
+                if (!booking.booking_date || !booking.time) return null;
+
                 const [startStr, endStr] = booking.time.split(' - ');
-                const dayName = booking.date;
-                const targetDay = moment().day(dayName);
-
-                const [startHours, startMinutes] = startStr.split(':').map(Number);
-                const startDate = targetDay.clone().hour(startHours).minute(startMinutes).toDate();
-
-                const [endHours, endMinutes] = endStr.split(':').map(Number);
-                const endDate = targetDay.clone().hour(endHours).minute(endMinutes).toDate();
+                const startDate = parseDateTime(booking.booking_date, startStr);
+                const endDate = parseDateTime(booking.booking_date, endStr);
 
                 const title = role === 'expert'
                     ? `Session with ${booking.learnerName || 'Learner'}`
@@ -38,6 +35,7 @@ const TaskCalendar = ({ bookings = [], personalEvents = [], role, onAddEvent, on
                     type: 'booking'
                 };
             } catch (e) {
+                console.error('Error parsing booking:', e, booking);
                 return null;
             }
         }).filter(Boolean);
@@ -303,8 +301,14 @@ const TaskCalendar = ({ bookings = [], personalEvents = [], role, onAddEvent, on
             style.backgroundColor = 'hsl(142, 76%, 36%)';
             style.background = 'linear-gradient(135deg, hsl(142, 76%, 36%) 0%, hsl(142, 76%, 46%) 100%)';
         } else {
-            style.backgroundColor = 'hsl(250, 80%, 60%)';
-            style.background = 'linear-gradient(135deg, hsl(250, 80%, 60%) 0%, hsl(180, 70%, 45%) 100%)';
+            const now = moment();
+            if (now.isAfter(moment(event.end))) {
+                style.backgroundColor = '#ef4444';
+                style.background = 'linear-gradient(135deg, #ef4444 0%, #b91c1c 100%)';
+            } else {
+                style.backgroundColor = 'hsl(250, 80%, 60%)';
+                style.background = 'linear-gradient(135deg, hsl(250, 80%, 60%) 0%, hsl(180, 70%, 45%) 100%)';
+            }
         }
 
         return { style };
@@ -351,6 +355,17 @@ const TaskCalendar = ({ bookings = [], personalEvents = [], role, onAddEvent, on
                     }} />
                     <span style={{ fontSize: '0.875rem', color: 'var(--text-main)', fontWeight: 500 }}>
                         Booked Sessions
+                    </span>
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                    <div style={{
+                        width: '16px',
+                        height: '16px',
+                        borderRadius: '4px',
+                        background: 'linear-gradient(135deg, #ef4444 0%, #b91c1c 100%)',
+                    }} />
+                    <span style={{ fontSize: '0.875rem', color: 'var(--text-main)', fontWeight: 500 }}>
+                        Missed Sessions
                     </span>
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
